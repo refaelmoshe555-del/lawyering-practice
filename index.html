@@ -6773,6 +6773,11 @@ function toggleTopic(name){
 }
 function renderFilters(){
   var t=$('topics');t.textContent='';
+  var availAll=TOPICS.filter(function(tp){return Q.some(function(q){return q.topic===tp.name;});}).map(function(tp){return tp.name;});
+  var allOn=availAll.length>0&&availAll.every(function(n){return topicOn(n);});
+  t.appendChild(chip(allOn?'נקה בחירה':'בחר הכל',null,allOn,function(){
+    if(allOn){F.topics=[];F.mix=false;}else{F.topics=availAll.slice();}
+    F.sub='all';render();}));
   TOPICS.forEach(function(tp){
     var n=Q.filter(function(q){return q.topic===tp.name;}).length;
     t.appendChild(chip(tp.name,n||'בקרוב',topicOn(tp.name),function(){toggleTopic(tp.name);},n===0));
@@ -6998,7 +7003,10 @@ function openGroupSetup(){
   var codeIn=h('input',{class:'search',type:'text',placeholder:'קוד חדר (6 תווים)',maxlength:'8',style:'direction:ltr;text-transform:uppercase;max-width:200px','aria-label':'קוד חדר'});
   var msg=h('div',{class:'kbd'});
   function drawChips(){
-    topicBox.textContent='';availTopics().forEach(function(t){var on=tsel.indexOf(t.name)>=0;
+    topicBox.textContent='';
+    var allT=availTopics().map(function(t){return t.name;}),allOnG=allT.every(function(n){return tsel.indexOf(n)>=0;});
+    topicBox.appendChild(chip(allOnG?'נקה בחירה':'בחר הכל',null,allOnG,function(){tsel=allOnG?[]:allT.slice();drawChips();}));
+    availTopics().forEach(function(t){var on=tsel.indexOf(t.name)>=0;
       topicBox.appendChild(chip(t.name,null,on,function(){var i=tsel.indexOf(t.name);if(i>=0)tsel.splice(i,1);else tsel.push(t.name);drawChips();}));});
     lvBox.textContent='';lvBox.appendChild(chip('כל הדרגות',null,!lsel.length,function(){lsel=[];drawChips();}));
     [1,2,3,4].forEach(function(n){lvBox.appendChild(chip(LVL[n],null,lsel.indexOf(n)>=0,function(){var i=lsel.indexOf(n);if(i>=0)lsel.splice(i,1);else lsel.push(n);drawChips();}));});
