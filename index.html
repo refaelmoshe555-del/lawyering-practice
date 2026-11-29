@@ -7012,6 +7012,7 @@ function openGroupSetup(){
     [1,2,3,4].forEach(function(n){lvBox.appendChild(chip(LVL[n],null,lsel.indexOf(n)>=0,function(){var i=lsel.indexOf(n);if(i>=0)lsel.splice(i,1);else lsel.push(n);drawChips();}));});
   }
   drawChips();
+  var finCb=h('input',{type:'checkbox',checked:true});
   var mixCb=h('input',{type:'checkbox'});mixCb.addEventListener('change',function(){mix=mixCb.checked;});
   function getName(){var v=nm.value.trim();if(!v){msg.textContent='כתבו שם כדי שהחברים יזהו אתכם.';nm.focus();return null;}try{localStorage.setItem(NAMEKEY,v);}catch(e){}return v;}
   sh.appendChild(h('header',null,h('div',null,h('div',{class:'qtext',id:'qtitle',text:'תרגול משותף'}),
@@ -7019,25 +7020,26 @@ function openGroupSetup(){
     h('button',{class:'btn small',type:'button',onclick:closeModal,text:'✕ סגור'})));
   sh.appendChild(h('div',{class:'gform'},
     h('label',{text:'השם שלך'}),nm,
+    h('label',{class:'toggle'},finCb,' נעילה סופית: אחרי נעילת תשובה אי אפשר לשנות אותה, גם אחרי מעבר בין שאלות'),
     h('div',{class:'gbox'},h('h3',{text:'פתיחת חדר חדש'}),
       h('div',{class:'hint',text:'בחרו נושאים ודרגות. תקבלו קוד בן 6 תווים לשלוח לחברים.'}),
       h('label',{text:'נושאים'}),topicBox,h('label',{text:'דרגות קושי'}),lvBox,
       h('label',{class:'toggle'},mixCb,' ערבוב סדר (אחרת: מהקל לקשה)'),
       h('div',{class:'row'},h('button',{class:'btn primary',type:'button',text:'צור חדר והתחל',onclick:function(){
         var n=getName();if(!n)return;if(!tsel.length){msg.textContent='בחרו לפחות נושא אחד.';return;}
-        startGroup(makeCode(tsel,lsel,mix),n);}}))),
+        startGroup(makeCode(tsel,lsel,mix),n,finCb.checked);}}))),
     h('div',{class:'gbox'},h('h3',{text:'הצטרפות עם קוד'}),
       h('div',{class:'row'},codeIn,h('button',{class:'btn primary',type:'button',text:'הצטרף',onclick:function(){
         var n=getName();if(!n)return;if(!parseCode(codeIn.value)){msg.textContent='הקוד אינו תקין — 6 תווים, אותיות באנגלית וספרות.';return;}
-        startGroup(codeIn.value,n);}}))),
+        startGroup(codeIn.value,n,finCb.checked);}}))),
     msg));
   $('scrim').classList.add('open');document.body.style.overflow='hidden';
 }
-function startGroup(code,name){
+function startGroup(code,name,fin){
   var cfg=parseCode(code);if(!cfg)return;
   var list=buildList(cfg);
   if(!list.length){alert('אין שאלות שתואמות את הבחירה.');return;}
-  G={cfg:cfg,code:cfg.code,name:name,uid:Math.random().toString(36).slice(2,10),list:list,idx:0,pick:null,locked:false,
+  G={cfg:cfg,fin:!!fin,code:cfg.code,name:name,uid:Math.random().toString(36).slice(2,10),list:list,idx:0,pick:null,locked:false,
      force:{},counted:{},mem:{},score:{a:0,c:0},peers:{},room:null,offline:false,connecting:true};
   M={grp:true};
   renderGroup();
@@ -7160,8 +7162,8 @@ function gAfter(){
   var a=S.answers[q.id]||{n:0,miss:0};a.sel=G.pick;a.ok=ok;a.n=(a.n||0)+1;if(!ok)a.miss=(a.miss||0)+1;a.at=Date.now();S.answers[q.id]=a;save();
   G.counted[G.idx]=true;G.score.a++;if(ok)G.score.c++;pushState();
 }
-function gUnlock(){if(!G||!G.locked||gRevealed())return;G.locked=false;pushState();renderGroup();}
-function gGo(i){if(!G||i<0||i>=G.list.length)return;G.mem[G.idx]={pick:G.pick};G.idx=i;var m=G.mem[i];if(m&&G.counted[i]){G.pick=m.pick;G.locked=true;G.force[i]=true;}else{G.pick=null;G.locked=false;}pushState();renderGroup();$('scrim').scrollTop=0;}
+function gUnlock(){if(!G||G.fin||!G.locked||gRevealed())return;G.locked=false;pushState();renderGroup();}
+function gGo(i){if(!G||i<0||i>=G.list.length)return;G.mem[G.idx]={pick:G.pick,locked:G.locked};G.idx=i;var m=G.mem[i];if(m&&G.counted[i]){G.pick=m.pick;G.locked=true;G.force[i]=true;}else if(m){G.pick=m.pick;G.locked=!!m.locked;}else{G.pick=null;G.locked=false;}pushState();renderGroup();$('scrim').scrollTop=0;}
 function renderGroup(){
   if(!M||!M.grp||M.setup||!G)return;
   if(G.locked)gAfter();
@@ -7218,14 +7220,14 @@ function renderGroup(){
     sh.appendChild(r);
   }else if(G.locked){
     var wait=peers.filter(function(p){return p.i!==G.idx||!p.l;}).map(function(p){return p.n;});
-    sh.appendChild(h('div',{class:'hint',text:G.offline?'התשובה שלך ננעלה. חכו שהחברים בזום יגידו שננעלו, ואז לחצו חשוף.':(wait.length?'התשובה שלך ננעלה. ממתינים ל: '+wait.join(', ')+'.':'התשובה שלך ננעלה.')}));
+    sh.appendChild(h('div',{class:'hint',text:G.offline?'התשובה שלך ננעלה. חכו שהחברים בזום יגידו שננעלו, ואז לחצו חשוף.':(wait.length?'התשובה שלך ננעלה. ממתינים ל: '+wait.join(', ')+'.':'התשובה שלך ננעלה.')+(G.fin?' הנעילה סופית — אי אפשר לשנות.':'')}));
   }else{
     sh.appendChild(h('div',{class:'hint',text:G.offline?'בחרו תשובה, דברו עליה בזום, ולחצו “נעל תשובה”. התשובה נחשפת רק כשתלחצו חשוף.':'בחרו תשובה, דברו עליה עם החברים, ולחצו “נעל תשובה”. התשובות נחשפות רק כשכולם ננעלו.'}));
   }
   var act=h('div',{class:'actions'});
   if(!G.locked)act.appendChild(h('button',{class:'btn primary',type:'button',disabled:G.pick==null,onclick:gLock,text:'נעל תשובה'}));
   else if(!rev){
-    act.appendChild(h('button',{class:'btn',type:'button',onclick:gUnlock,text:'שנה תשובה'}));
+    if(!G.fin)act.appendChild(h('button',{class:'btn',type:'button',onclick:gUnlock,text:'שנה תשובה'}));
     act.appendChild(h('button',{class:'btn'+(G.offline?' primary':''),type:'button',onclick:function(){G.force[G.idx]=true;gAfter();renderGroup();},text:G.offline?'כולם ננעלו — חשוף':'חשוף בכל זאת'}));
   }
   act.appendChild(h('button',{class:'btn',type:'button',disabled:G.idx<=0,onclick:function(){gGo(G.idx-1);},text:'‹ לשאלה הקודמת'}));
