@@ -7058,7 +7058,7 @@ function normPeers(arg){
 function ntfyConnect(code,g){
   return new Promise(function(resolve,reject){
     var base='https://ntfy.sh/lwq1-'+code,uid=g.uid;
-    var T={m:{},state:{},hs:[],es:null,open:false,dead:false,fails:0,skew:0,pend:null,hb:null,done:false};
+    var T={m:{},state:{},hs:[],es:null,open:false,dead:false,fails:0,skew:0,pend:null,hb:null,done:false,seq:Date.now(),busy:false,again:false};
     function nowS(){return Date.now()+T.skew;}
     function ingest(ev){
       var s;try{s=JSON.parse(ev.message);}catch(e){return;}
@@ -7066,6 +7066,7 @@ function ntfyConnect(code,g){
       if(s.u===uid&&ev.time)T.skew=ev.time*1000-Date.now();
       if(s.x){delete T.m[s.u];return;}
       if(typeof s.n!=='string')return;
+      var old=T.m[s.u];if(old&&typeof old.s.z==='number'&&typeof s.z==='number'&&s.z<old.s.z)return;
       T.m[s.u]={s:s,t:(ev.time||0)*1000};
     }
     function peers(){
@@ -7079,11 +7080,11 @@ function ntfyConnect(code,g){
     }
     function fire(){if(T.fp)return;T.fp=setTimeout(function(){T.fp=null;T.hs.forEach(function(f){try{f({peers:peers()});}catch(e){}});},0);}
     function post(obj,ka){
-      return fetch(base,{method:'POST',body:JSON.stringify(obj),keepalive:!!ka}).then(function(r){if(!r.ok)throw new Error('http '+r.status);T.fails=0;}).catch(function(e){T.fails++;T.lastErr=e&&e.message;});
+      return fetch(base,{method:'POST',body:JSON.stringify(obj),keepalive:!!ka}).then(function(r){if(!r.ok)throw new Error('http '+r.status);T.fails=0;return true;}).catch(function(e){T.fails++;T.lastErr=e&&e.message;return false;});
     }
-    function flush(){T.pend=null;if(T.dead||!T.state.u)return;post(T.state);}
+    function flush(){T.pend=null;if(T.dead||!T.state.u)return;if(T.busy){T.again=true;return;}T.busy=true;T.again=false;post(T.state).then(function(ok){T.busy=false;if(T.dead)return;if(!ok){setTimeout(function(){if(!T.pend&&!T.dead)flush();},Math.min(2000*Math.max(1,T.fails),15000));}else if(T.again){flush();}});}
     var r={
-      presence:function(p){Object.keys(p).forEach(function(k){if(k!=='r')T.state[k]=p[k];});if(!T.pend)T.pend=setTimeout(flush,120);return Promise.resolve();},
+      presence:function(p){Object.keys(p).forEach(function(k){if(k!=='r')T.state[k]=p[k];});T.seq=Math.max(T.seq+1,Date.now());T.state.z=T.seq;if(!T.pend)T.pend=setTimeout(flush,120);return Promise.resolve();},
       onPeers:function(f){T.hs.push(f);return function(){T.hs=T.hs.filter(function(x){return x!==f;});};},
       peers:peers,
       connected:function(){return T.open&&T.fails<3;},
