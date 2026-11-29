@@ -7068,8 +7068,8 @@ function normPeers(arg){
 /* ---- ערוץ סנכרון עצמאי (ntfy.sh) — לקובץ שנפתח מחוץ לקלוד ---- */
 function ntfyConnect(code,g){
   return new Promise(function(resolve,reject){
-    var base='https://ntfy.sh/lwq1-'+code,uid=g.uid;
-    var T={m:{},state:{},hs:[],es:null,open:false,dead:false,fails:0,skew:0,pend:null,hb:null,done:false,seq:Date.now(),busy:false,again:false};
+    var SERVERS=['https://ntfy.envs.net','https://ntfy.sh'],bases=SERVERS.map(function(s){return s+'/lwq1-'+code;}),uid=g.uid;
+    var T={m:{},state:{},hs:[],es:[],open:false,dead:false,fails:0,skew:0,pend:null,hb:null,done:false,seq:Date.now(),busy:false,again:false};
     function nowS(){return Date.now()+T.skew;}
     function ingest(ev){
       var s;try{s=JSON.parse(ev.message);}catch(e){return;}
@@ -7090,9 +7090,15 @@ function ntfyConnect(code,g){
       return out;
     }
     function fire(){if(T.fp)return;T.fp=setTimeout(function(){T.fp=null;T.hs.forEach(function(f){try{f({peers:peers()});}catch(e){}});},0);}
-    function post(obj,ka){
+    function post1(base,obj,ka){
       var ac=null,tm=null;try{if(window.AbortController&&!ka){ac=new AbortController();tm=setTimeout(function(){try{ac.abort();}catch(e){}},10000);}}catch(e){}
-      return fetch(base,{method:'POST',body:JSON.stringify(obj),keepalive:!!ka,signal:ac?ac.signal:undefined}).then(function(r){if(!r.ok)throw new Error('http '+r.status);if(tm)clearTimeout(tm);T.fails=0;return true;}).catch(function(e){if(tm)clearTimeout(tm);T.fails++;T.lastErr=e&&e.message;return false;});
+      return fetch(base,{method:'POST',body:JSON.stringify(obj),keepalive:!!ka,signal:ac?ac.signal:undefined}).then(function(r){if(tm)clearTimeout(tm);if(!r.ok)throw new Error('http '+r.status);return null;}).catch(function(e){if(tm)clearTimeout(tm);return (e&&e.message)||'err';});
+    }
+    function post(obj,ka){
+      return Promise.all(bases.map(function(b){return post1(b,obj,ka);})).then(function(rs){
+        var good=rs.some(function(x){return x===null;});
+        if(good){T.fails=0;return true;}
+        T.fails++;T.lastErr=rs.filter(Boolean).join(' / ');return false;});
     }
     function flush(){T.pend=null;if(T.dead||!T.state.u)return;if(T.busy){T.again=true;return;}T.busy=true;T.again=false;post(T.state).then(function(ok){T.busy=false;if(T.dead)return;if(!ok){setTimeout(function(){if(!T.pend&&!T.dead)flush();},(/429/.test(T.lastErr||'')?30000:Math.min(2000*Math.max(1,T.fails),15000)));}else if(T.again){flush();}});}
     var r={
@@ -7101,14 +7107,17 @@ function ntfyConnect(code,g){
       peers:peers,
       connected:function(){return T.open&&T.fails<3;},
       status:function(){var e=T.lastErr||'';return {fails:T.fails,err:e,bad:T.fails>=2||(T.fails>=1&&/429/.test(e))};},
-      leave:function(){if(T.dead)return;T.dead=true;try{if(T.es)T.es.close();}catch(e){}clearInterval(T.hb);post({u:uid,x:1},true);}
+      leave:function(){if(T.dead)return;T.dead=true;T.es.forEach(function(x){try{x.close();}catch(e){}});clearInterval(T.hb);post({u:uid,x:1},true);}
     };
     try{
-      var es=new EventSource(base+'/sse?since=12h');T.es=es;
-      var to=setTimeout(function(){if(!T.done){T.done=true;try{es.close();}catch(e){}reject(new Error('ntfy-timeout'));}},7000);
-      es.onopen=function(){T.open=true;if(!T.done){T.done=true;clearTimeout(to);resolve(r);}};
-      es.onerror=function(){T.open=false;};
-      es.onmessage=function(e){try{var ev=JSON.parse(e.data);if(ev.event==='message'){ingest(ev);fire();}}catch(x){}};
+      var to=setTimeout(function(){if(!T.done){T.done=true;T.es.forEach(function(x){try{x.close();}catch(e){}});reject(new Error('ntfy-timeout'));}},7000);
+      var openSet={};
+      bases.forEach(function(base,ix){
+        var es=new EventSource(base+'/sse?since=12h');T.es.push(es);
+        es.onopen=function(){openSet[ix]=true;T.open=true;if(!T.done){T.done=true;clearTimeout(to);resolve(r);}};
+        es.onerror=function(){openSet[ix]=false;T.open=Object.keys(openSet).some(function(k){return openSet[k];});};
+        es.onmessage=function(e){try{var ev=JSON.parse(e.data);if(ev.event==='message'){ingest(ev);fire();}}catch(x){}};
+      });
       T.hb=setInterval(function(){if(!T.dead&&T.state.u)post(T.state);},4*60*1000);
       window.addEventListener('pagehide',function(){r.leave();});
     }catch(e){reject(e);}
