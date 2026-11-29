@@ -7091,14 +7091,16 @@ function ntfyConnect(code,g){
     }
     function fire(){if(T.fp)return;T.fp=setTimeout(function(){T.fp=null;T.hs.forEach(function(f){try{f({peers:peers()});}catch(e){}});},0);}
     function post(obj,ka){
-      return fetch(base,{method:'POST',body:JSON.stringify(obj),keepalive:!!ka}).then(function(r){if(!r.ok)throw new Error('http '+r.status);T.fails=0;return true;}).catch(function(e){T.fails++;T.lastErr=e&&e.message;return false;});
+      var ac=null,tm=null;try{if(window.AbortController&&!ka){ac=new AbortController();tm=setTimeout(function(){try{ac.abort();}catch(e){}},10000);}}catch(e){}
+      return fetch(base,{method:'POST',body:JSON.stringify(obj),keepalive:!!ka,signal:ac?ac.signal:undefined}).then(function(r){if(!r.ok)throw new Error('http '+r.status);if(tm)clearTimeout(tm);T.fails=0;return true;}).catch(function(e){if(tm)clearTimeout(tm);T.fails++;T.lastErr=e&&e.message;return false;});
     }
-    function flush(){T.pend=null;if(T.dead||!T.state.u)return;if(T.busy){T.again=true;return;}T.busy=true;T.again=false;post(T.state).then(function(ok){T.busy=false;if(T.dead)return;if(!ok){setTimeout(function(){if(!T.pend&&!T.dead)flush();},Math.min(2000*Math.max(1,T.fails),15000));}else if(T.again){flush();}});}
+    function flush(){T.pend=null;if(T.dead||!T.state.u)return;if(T.busy){T.again=true;return;}T.busy=true;T.again=false;post(T.state).then(function(ok){T.busy=false;if(T.dead)return;if(!ok){setTimeout(function(){if(!T.pend&&!T.dead)flush();},(/429/.test(T.lastErr||'')?30000:Math.min(2000*Math.max(1,T.fails),15000)));}else if(T.again){flush();}});}
     var r={
-      presence:function(p){Object.keys(p).forEach(function(k){if(k!=='r')T.state[k]=p[k];});T.seq=Math.max(T.seq+1,Date.now());T.state.z=T.seq;if(!T.pend)T.pend=setTimeout(flush,120);return Promise.resolve();},
+      presence:function(p){Object.keys(p).forEach(function(k){if(k!=='r')T.state[k]=p[k];});T.seq=Math.max(T.seq+1,Date.now());T.state.z=T.seq;if(!T.pend)T.pend=setTimeout(flush,700);return Promise.resolve();},
       onPeers:function(f){T.hs.push(f);return function(){T.hs=T.hs.filter(function(x){return x!==f;});};},
       peers:peers,
       connected:function(){return T.open&&T.fails<3;},
+      status:function(){var e=T.lastErr||'';return {fails:T.fails,err:e,bad:T.fails>=2||(T.fails>=1&&/429/.test(e))};},
       leave:function(){if(T.dead)return;T.dead=true;try{if(T.es)T.es.close();}catch(e){}clearInterval(T.hb);post({u:uid,x:1},true);}
     };
     try{
@@ -7143,6 +7145,7 @@ async function connectRoom(){
     g.poll=setInterval(function(){
       if(G!==g){clearInterval(g.poll);return;}
       try{
+        var st=r.status?r.status():null,ssig=st?(st.bad?st.err||'x':''):'';if(ssig!==g.ssig){g.ssig=ssig;g.st=st;renderGroup();}
         var pl=r.peers?r.peers():null;if(!pl)return;
         var m={},np=normPeers({peers:pl});np.forEach(function(s){if(s.u!==g.uid)m[s.u]=s;});
         var sig=JSON.stringify(Object.keys(m).sort().map(function(k){var x=m[k];return [k,x.i,x.l,x.p,x.c,x.a,x.n];}));
@@ -7191,6 +7194,8 @@ function renderGroup(){
       h('button',{class:'btn small',type:'button',text:'העתק קוד',onclick:function(){try{navigator.clipboard.writeText(G.code);}catch(e){}this.textContent='הועתק';}}),
       h('button',{class:'btn small',type:'button',onclick:closeModal,text:'✕ יציאה'}))));
   if(G.offline)sh.appendChild(h('div',{class:'banner',text:'החיבור בין המשתתפים לא זמין כרגע, ולכן אין סנכרון אוטומטי. אפשר להמשיך: כולם מזינים את אותו קוד ומקבלים אותו סדר שאלות. דנים בזום, כל אחד נועל תשובה במכשיר שלו, וכשכולם אמרו שננעלו — כל אחד לוחץ אצלו “כולם ננעלו — חשוף”.'+(G.why?' [אבחון: '+G.why+']':'')}));
+  else if(G.st&&G.st.bad)sh.appendChild(h('div',{class:'banner'},h('div',{text:'שליחת העדכונים לחברים נכשלה'+(/429/.test(G.st.err)?' — שרת הסנכרון (ntfy.sh) חסם זמנית, כנראה מכסת הודעות יומית או הגבלת קצב. החברים לא יראו אותך עד שזה יתחדש.':' ('+G.st.err+').')+' אפשר להמשיך במצב ללא סנכרון: כולם מזינים את אותו קוד, דנים בזום, ולוחצים חשוף ידנית אחרי שכולם נעלו.'}),
+    h('button',{class:'btn small',type:'button',text:'עברו למצב ללא סנכרון',onclick:function(){G.offline=true;G.why='manual';renderGroup();}})));
   else if(G.connecting)sh.appendChild(h('div',{class:'hint',text:'מתחבר לחדר…'}));
   /* משתתפים */
   var mem=h('div',{class:'members'});
