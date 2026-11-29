@@ -6887,8 +6887,18 @@ function openQ(id,list){
   renderModal();
 }
 function closeModal(){if(M&&M.grp)leaveGroup();M=null;$('scrim').classList.remove('open');document.body.style.overflow='';render();}
+function jumpBox(cur,max,onGo){
+  var inp=h('input',{class:'search',type:'number',min:'1',max:String(max),placeholder:String(cur),inputmode:'numeric','aria-label':'מספר שאלה',style:'width:90px;direction:ltr;text-align:center'});
+  function doGo(){var n=parseInt(inp.value,10);if(!n||n<1||n>max){inp.value='';inp.focus();return;}onGo(n-1);}
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();e.stopPropagation();doGo();}});
+  return h('div',{class:'members',style:'align-items:center'},h('span',{class:'hint',text:'קפיצה לשאלה:'}),inp,h('span',{class:'hint',text:'מתוך '+max}),
+    h('button',{class:'btn small',type:'button',text:'עבור',onclick:doGo}));
+}
 function go(d){
-  if(!M)return;var ni=M.i+d;if(ni<0||ni>=M.list.length)return;
+  if(!M)return;goTo(M.i+d);
+}
+function goTo(ni){
+  if(!M||ni<0||ni>=M.list.length)return;
   var id=M.list[ni],a=ans(id);
   M.i=ni;M.id=id;M.sel=a?a.sel:null;M.checked=!!a;renderModal();
   $('scrim').scrollTop=0;
@@ -6909,6 +6919,7 @@ function renderModal(){
       h('button',{class:'btn small',type:'button','aria-pressed':S.flags[q.id]?'true':'false',onclick:function(){toggleFlag(q.id);},text:S.flags[q.id]?'★ מסומן לחיזוק':'☆ סמן לחיזוק'}),
       h('button',{class:'btn small',type:'button',onclick:closeModal,'aria-label':'סגירה',text:'✕ סגור'})));
   sh.appendChild(head);
+  if(M.list.length>1)sh.appendChild(jumpBox(M.i+1,M.list.length,goTo));
   sh.appendChild(h('div',{class:'qtext',id:'qtitle',text:q.q}));
   var ord=order(q),opts=h('div',{class:'opts',role:'radiogroup','aria-label':'אפשרויות תשובה'});
   ord.forEach(function(oi,pos){
@@ -7195,6 +7206,7 @@ function renderGroup(){
     mem.appendChild(h('button',{class:'btn small',type:'button',text:'עברו למצב ללא סנכרון (חשיפה ידנית)',onclick:function(){G.offline=true;G.why='manual';renderGroup();}}));
   }
   sh.appendChild(mem);
+  if(G.list.length>1)sh.appendChild(jumpBox(G.idx+1,G.list.length,gGo));
   var others=peers.filter(function(p){return p.i!==G.idx;});
   if(others.length){var rowj=h('div',{class:'members'});others.forEach(function(p){rowj.appendChild(h('button',{class:'btn small',type:'button',text:'עבור לשאלה '+(p.i+1)+' (איפה ש'+p.n+')',onclick:function(){gGo(p.i);}}));});sh.appendChild(rowj);}
   sh.appendChild(h('div',{class:'qtext',id:'qtitle',text:q.q}));
