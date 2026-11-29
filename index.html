@@ -7038,7 +7038,7 @@ function startGroup(code,name){
   var list=buildList(cfg);
   if(!list.length){alert('אין שאלות שתואמות את הבחירה.');return;}
   G={cfg:cfg,code:cfg.code,name:name,uid:Math.random().toString(36).slice(2,10),list:list,idx:0,pick:null,locked:false,
-     force:{},counted:{},score:{a:0,c:0},peers:{},room:null,offline:false,connecting:true};
+     force:{},counted:{},mem:{},score:{a:0,c:0},peers:{},room:null,offline:false,connecting:true};
   M={grp:true};
   renderGroup();
   connectRoom();
@@ -7161,7 +7161,7 @@ function gAfter(){
   G.counted[G.idx]=true;G.score.a++;if(ok)G.score.c++;pushState();
 }
 function gUnlock(){if(!G||!G.locked||gRevealed())return;G.locked=false;pushState();renderGroup();}
-function gGo(i){if(!G||i<0||i>=G.list.length)return;G.idx=i;G.pick=null;G.locked=false;pushState();renderGroup();$('scrim').scrollTop=0;}
+function gGo(i){if(!G||i<0||i>=G.list.length)return;G.mem[G.idx]={pick:G.pick};G.idx=i;var m=G.mem[i];if(m&&G.counted[i]){G.pick=m.pick;G.locked=true;G.force[i]=true;}else{G.pick=null;G.locked=false;}pushState();renderGroup();$('scrim').scrollTop=0;}
 function renderGroup(){
   if(!M||!M.grp||M.setup||!G)return;
   if(G.locked)gAfter();
@@ -7228,9 +7228,10 @@ function renderGroup(){
     act.appendChild(h('button',{class:'btn',type:'button',onclick:gUnlock,text:'שנה תשובה'}));
     act.appendChild(h('button',{class:'btn'+(G.offline?' primary':''),type:'button',onclick:function(){G.force[G.idx]=true;gAfter();renderGroup();},text:G.offline?'כולם ננעלו — חשוף':'חשוף בכל זאת'}));
   }
+  act.appendChild(h('button',{class:'btn',type:'button',disabled:G.idx<=0,onclick:function(){gGo(G.idx-1);},text:'‹ לשאלה הקודמת'}));
   act.appendChild(h('button',{class:'btn'+(rev?' primary':''),type:'button',disabled:G.idx>=G.list.length-1,onclick:function(){gGo(G.idx+1);},text:(rev?'לשאלה הבאה ›':'דלג ›')}));
   act.appendChild(h('span',{class:'sp'}));
-  act.appendChild(h('span',{class:'kbd',text:'מקשים: 1–4 בחירה · Enter נעילה/הבאה · Esc יציאה'}));
+  act.appendChild(h('span',{class:'kbd',text:'מקשים: 1–4 בחירה · Enter נעילה/הבאה · → הקודמת · Esc יציאה'}));
   sh.appendChild(act);
 }
 
@@ -7264,6 +7265,7 @@ document.addEventListener('keydown',function(e){
     if(M.setup||!G)return;
     if(/^[1-4]$/.test(e.key)&&!G.locked){G.pick=gOrder(byId[G.list[G.idx]])[+e.key-1];renderGroup();return;}
     if(e.key==='Enter'){e.preventDefault();if(!G.locked)gLock();else if(gRevealed())gGo(G.idx+1);}
+    if(e.key==='ArrowRight'&&G.idx>0){gGo(G.idx-1);}
     return;
   }
   if(!M||M.io)return;
